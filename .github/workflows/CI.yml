@@ -17,13 +17,7 @@ permissions:
   contents: read
 
 jobs:
-<<<<<<< Updated upstream:.github/workflows/CI.yml
-  # This workflow contains a single job called "build"
   build-and-test:
-    # The type of runner that the job will run on
-=======
-  build-and-test:
->>>>>>> Stashed changes:.github/workflows/blank.yml
     runs-on: ubuntu-latest
 
     steps:
