@@ -1,14 +1,97 @@
+
 name: Auto Assign Reviewer
+
 on:
   pull_request:
     types: [opened, ready_for_review]
 
+permissions:
+  pull-requests: write
+
 jobs:
   assign-reviewer:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
+
     steps:
-      - uses: kentaro-m/auto-assign-action@f4648c0a9fdb753479e9e75fc251f507ce17bb7e
+      - name: Auto assign reviewer
+        uses: actions/github-script@v7
         with:
-          configuration-path: '.github/workflows/auto-assign.yml'
+          script: |
+            const reviewers = [
+              "generalearex",
+              "lacroixb",
+              "kiki97320",
+              "KululuMiku"
+            ];
+
+            const author = context.payload.pull_request.user.login;
+            const prNumber = context.payload.pull_request.number;
+
+            // Exclude PR author
+            const candidates = reviewers.filter(
+              user => user.toLowerCase() !== author.toLowerCase()
+            );
+
+            // Get all open PRs
+            const prs = await github.paginate(
+              github.rest.pulls.list,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: "open",
+                per_page: 100
+              }
+            );
+
+            // Count pending reviews
+            const counts = {};
+
+            for (const user of candidates) {
+              counts[user] = 0;
+            }
+
+            for (const pr of prs) {
+              for (const reviewer of pr.requested_reviewers) {
+                if (counts[reviewer.login] !== undefined) {
+                  counts[reviewer.login]++;
+                }
+              }
+            }
+
+            const values = Object.values(counts);
+            const difference =
+              Math.max(...values) - Math.min(...values);
+
+            let selected;
+
+            if (difference > 2) {
+              // Rebalance: choose least busy reviewer
+              const min = Math.min(...values);
+
+              const available = candidates.filter(
+                user => counts[user] === min
+              );
+
+              selected = available[
+                Math.floor(Math.random() * available.length)
+              ];
+
+              console.log("Rebalancing workload...");
+            } else {
+              // Normal random assignment
+              selected = candidates[
+                Math.floor(Math.random() * candidates.length)
+              ];
+            }
+
+            // Assign reviewer
+            await github.rest.pulls.requestReviewers({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+              reviewers: [selected]
+            });
+
+            console.log("Selected reviewer: " + selected);
+            console.log("Current workload:", counts);
+
